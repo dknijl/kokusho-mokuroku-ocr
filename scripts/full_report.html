@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国書総目録　著作・所在の全件照合</title>
+<style>
+:root{font:15px/1.7 "Hiragino Sans","Yu Gothic",sans-serif;background:#faf8f2;color:#192f43}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}header{color:#fbf8ef;background:#17334b;padding:24px 0}
+header>div,main{width:min(1136px,92%);margin:auto}
+small{font-size:13px;color:#52616b}header small{color:#e3cfaa;letter-spacing:.06em}
+h1,h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif}h1{font-size:clamp(23px,3vw,32px);letter-spacing:.1em}
+h2{font-size:21px;letter-spacing:.055em}
+a{color:#20577a;text-underline-offset:3px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:22px 0}
+#metrics strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;line-height:1.35}
+#metrics>div{border-left:3px solid #b49865;padding-left:15px}
+details{background:#eeeae0;border-radius:4px;padding:10px 15px;font-size:14px}
+summary{cursor:pointer;font-weight:600}details p{margin:10px 0}
+form,nav,.line{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+form{margin:21px 0 14px}
+nav,.line{justify-content:space-between}nav{margin-bottom:12px}
+input,button,select{color:inherit;background:#fff;border:1px solid #bdbdb5;font:inherit;border-radius:4px;padding:9px 11px}
+input{flex:1;min-width:215px}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.4}
+button[type=submit]{background:#963927;color:white;border-color:#963927}
+article{border-top:1px solid #d2cdbf;padding:18px 0;overflow-wrap:anywhere}
+.tag{display:inline-block;color:#665331;background:#eee9da;padding:1px 8px;font-size:13px;border-radius:3px}
+.good{background:#d7eae1;color:#14523f}
+article p{margin:5px 0}
+article .raw{background:white;border-left:2px solid #cebc91;padding:8px 12px}
+.book{padding:5px 0;color:#294a58}
+footer{border-top:1px solid #d2cdbf;padding:16px 0;color:#52616b;font-size:13px}
+@media(max-width:720px){#metrics{grid-template-columns:1fr 1fr}#metrics strong{font-size:23px}input{flex-basis:100%}select{max-width:100%}form{gap:6px}button,select{font-size:14px}}
+</style>
+<header><div><small id="date">国書データベース</small>
+<h1>国書総目録　著作・所在の全件照合</h1></div></header>
+<main>
+<div id="metrics"></div>
+<details><summary>対象と判定の見方</summary>
+<p>国書DBの work_t で status=1、kokusho が K・S・X の著作が対象です。国書所在の原文はそのまま残し、【写】【版】を版と所在に分けました。括弧内の複数資料は一つの所在記載に含み、【複】や参照先は所在件数に含めません。</p>
+<p>同じ WID の有効な書誌を、所蔵機関・文庫、刊写区分、書名、著者・別名、巻冊、刊写年で照合しました。「有力候補」は巻冊数と年が合うか、巻冊数・文庫または旧蔵・記載著者が合うものです。「候補」は巻冊、記載著者、年の一部が合うものです。いずれも候補が一つに絞られた段階で、現物同定には原資料の確認が必要です。別版・不明な文庫・重複・状態未確認などの比較明細はSQLiteに収録しています。</p>
+<p>「原本確認済項目あり」は以前に原本と照合した本項・一括項目です。ほかのページはOCRの推定です。「所在等一致候補」は見出しと近くの所在が合い、書名の長さや著者などの条件も満たしたものです。隣接する項目の混入や誤認識の可能性があります。件数は著作単位とBID単位で異なります。</p>
+<p><a href="summary.json">件数の内訳</a>　<a href="catalog.sqlite">SQLite</a>　圧縮CSV　<a href="works.csv.gz">著作</a> ・ <a href="locations.csv.gz">所在</a> ・ <a href="books.csv.gz">書誌</a> ・ <a href="matches.csv.gz">候補</a> ・ <a href="authors.csv.gz">著者</a></p>
+</details>
+<form>
+<input type="search" placeholder="統一書名の一部、またはWID" aria-label="統一書名またはWID">
+<select id="state" aria-label="所在照合"><option value="">全ての所在判定</option></select>
+<select id="ocr" aria-label="原本照合"><option value="">全ての原本判定</option></select>
+<button type="submit">検索</button><button type="reset">解除</button>
+</form>
+<nav><b id="result" role="status">索引を読み込んでいます…</b><div>
+<button id="prev" disabled>前へ</button> <span id="page"></span> <button id="next" disabled>次へ</button>
+</div></nav>
+<section></section>
+<footer>『国書総目録』岩波書店発行・国文学研究資料館提供。<a href="https://kokusho.nijl.ac.jp/page/kokusho.html">原本PDF</a>をOCR処理・編集して照合。<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja">CC BY-SA 4.0</a></footer>
+</main>
+@ROWS@
+<script>
+const stats=@STATS@
+const $=s=>document.querySelector(s), fmt=n=>n.toLocaleString('ja-JP')
+const add=(el,tag,text,cls='')=>{
+ const node=document.createElement(tag)
+ node.className=cls;node.textContent=text??'';el.append(node)
+ return node
+}
+function link(el,text,url){
+ const a=add(el,'a',text+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer'
+}
+$('#date').textContent='国書DB　／　'+stats.snapshot.now.slice(0,10)+' 取得'
+for(const [name,n] of [['対象著作',stats.snapshot.works],['国書所在の記載あり',stats.snapshot.with_location],['同じWIDの書誌あり',stats.snapshot.linked],['BID候補あり（有力含む）',stats.works_supported]]){
+ const cell=add($('#metrics'),'div')
+ add(cell,'small',name);add(cell,'strong',fmt(n))
+}
+for(const [s,d] of [['#state',stats.work_state],['#ocr',stats.ocr]]){
+ for(const [name,n] of Object.entries(d))$(s).add(new Option(name+'　'+fmt(n),name))
+}
+async function decode(id){
+ const raw=atob(document.getElementById(id).textContent)
+ const bytes=new Uint8Array(raw.length)
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+ return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+}
+function render(parent,r,v){
+ const [wid,title,state,ocr]=r
+ const [reading,authors,extent,category,year,raw,places,books,linked,strong,vol,page,why,aliases,candidates]=v
+ const a=add(parent,'article')
+ const h=add(a,'div','','line')
+ add(h,'h2',title)
+ link(h,'WID '+wid,'https://kokusho.nijl.ac.jp/work/'+wid)
+ add(a,'small',[reading,authors,extent,category,year].filter(Boolean).join('　／　')||'著作情報未記載')
+ if(aliases)add(a,'p','別書名　'+aliases)
+ const stateLine=add(a,'p')
+ add(stateLine,'span',state,linked?'tag good':'tag')
+ add(stateLine,'span','　所在 '+places+' 件　書誌 '+books+' 件　候補 '+linked+' 件（うち有力 '+strong+' 件）')
+ add(a,'p',raw||'国書所在欄は空欄です。','raw')
+ if(vol||why)add(a,'p',[ocr,vol?'第'+vol+'巻 PDF '+page+'ページ':'',why].filter(Boolean).join('　'))
+ else add(a,'p',ocr)
+ for(const [bid,rank,place,inst,col,form,rolls,volumes,date,callno] of candidates){
+   const row=add(a,'div','','book')
+   add(row,'span',rank,rank==='有力候補'?'tag good':'tag')
+   add(row,'span','　'+place+' → '+[inst,col,form,rolls,volumes,date,callno].filter(Boolean).join('　')+'　')
+   link(row,'BID '+bid,'https://kokusho.nijl.ac.jp/biblio/'+bid+'/')
+ }
+}
+let idx=[],found=[],page=0,version=0
+const size=15
+function fail(e){$('#result').textContent='読み込めませんでした。ChromeまたはSafariの新しいバージョンで開いてください。';console.error(e)}
+async function show(){
+ const turn=++version, blocks=new Map(), start=page*size
+ const fragment=document.createDocumentFragment()
+ $('#prev').disabled=!page;$('#next').disabled=start+size>=found.length
+ $('#page').textContent=found.length?(page+1)+' / '+Math.ceil(found.length/size):''
+ $('#result').textContent=fmt(found.length)+' 著作'
+ if(!found.length)add(fragment,'p','該当する著作がありません。検索条件を変えてください。')
+ for(const i of found.slice(start,start+size)){
+   const k=i>>10
+   if(!blocks.has(k))blocks.set(k,await decode('d'+k))
+   if(turn!==version)return
+   render(fragment,idx[i],blocks.get(k)[i%1024])
+ }
+ $('section').replaceChildren(fragment)
+}
+function filter(){
+ const q=$('input').value.trim().normalize('NFKC'),st=$('#state').value,oc=$('#ocr').value
+ const wid=/^[0-9]+$/.test(q)?Number(q):null
+ found=[];page=0
+ for(let i=0;i<idx.length;i++){
+   const r=idx[i]
+   if(st&&r[2]!==st||oc&&r[3]!==oc)continue
+   if(!q||(wid!==null?r[0]===wid:r[1].normalize('NFKC').includes(q)))found.push(i)
+ }
+ show().catch(fail)
+}
+$('form').onsubmit=e=>{e.preventDefault();filter()}
+$('form').onreset=()=>setTimeout(filter,0)
+$('#state').onchange=$('#ocr').onchange=filter
+$('#prev').onclick=()=>{page--;show().catch(fail)}
+$('#next').onclick=()=>{page++;show().catch(fail)}
+decode('idx').then(data=>{idx=data;filter()}).catch(fail)
+</script>
+</html>

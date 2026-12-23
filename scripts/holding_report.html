@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>国書総目録　所蔵資料の照合</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fcfaf5;color:#172f46;font:15px/1.7 "Hiragino Sans",sans-serif}
+main,header>div{width:min(1140px,93%);margin:auto}
+header{background:#173148;color:#fffaf1;padding:26px 0}
+h1,h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;margin:0}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:.08em}
+header small{color:#e8d0ad;letter-spacing:.12em}
+h2{font-size:19px;display:inline}
+a{color:#175580;text-underline-offset:3px}
+p{margin:6px 0}
+nav,.filters,.meta,.links{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+nav{margin:22px 0 12px;gap:6px}
+button,input,select{font:inherit;color:inherit;border:1px solid #ccc7ba;padding:9px 14px;background:white;border-radius:4px}
+button,select,summary{cursor:pointer}
+button[aria-pressed=true]{background:#173148;color:white;border-color:#173148}
+input{flex:1;min-width:160px}
+.filters{margin:15px 0}
+.meta{justify-content:space-between}
+.info{font-size:14px;background:#efeae0;border-radius:6px;padding:12px 18px;margin:12px 0}
+article{border-top:1px solid #d8d2c4;padding:17px 0;overflow-wrap:anywhere}
+article small,.sub{color:#535f66}
+.label{display:inline-block;background:#eeeae0;border-radius:3px;padding:2px 8px;font-size:13px;margin-right:10px}
+.good{background:#d9ece6;color:#145745}
+.warn{background:#fde4d8;color:#9e321a}
+dl{display:grid;grid-template-columns:120px 1fr;margin:8px 0;font-size:14px}
+dt{color:#566776}
+dt,dd{margin:0;padding:4px;border-top:1px solid #e3ded2}
+.links{font-size:14px}
+details{margin-top:6px}
+summary{color:#324f63;padding:4px 0}
+footer{font-size:13px;border-top:1px solid #ccc7ba;padding:20px 0}
+#more{margin:10px auto 20px;display:block}
+#more[hidden]{display:none}
+@media(max-width:620px){dl{grid-template-columns:90px 1fr}button,select{padding:8px;font-size:14px}.filters{gap:6px}input{flex-basis:100%}.meta{gap:5px}h2{font-size:17px}}
+</style>
+<header><div><small>国書総目録データベース　／　@DATE@</small>
+<h1>所蔵資料の照合</h1>
+<p>国書DBの著作 @WORKS@ 件（WID）と有効な書誌 @COPIES@ 件（BID）を対象に、目録の所在を照合しました。</p></div></header>
+<main>
+<nav aria-label="照合単位">
+<button data-view="比較">BID比較</button><button data-view="所在">所蔵記載</button><button data-view="著作">著作・参照</button>
+</nav>
+<p id="guide"></p>
+<details class="info"><summary>判定方法と注意点</summary>
+<p>同一WIDの有効なBIDに限定し、『国書総目録』第6巻末の略称などから所蔵機関（SID）、文庫（CID）、旧蔵を照合しました。該当しない別の機関や未収録の資料が存在する可能性があります。</p>
+<p><b>有力候補</b> は書名・所蔵・刊写区分・目録に記載された巻冊数が合い、書写年や版年も一致するもの、または文庫・旧蔵が一致して記載著者か個別の数量が合うものです。<b>候補</b> は書名・所蔵・刊写が合い、巻冊数、著者、刊写年の一部に裏付けがあるものです。いずれも候補を一つに絞った段階で、個体の同定には原資料の確認が必要です。</p>
+<p>競合する候補、部門未確認、移管の可能性、残欠、著者・書名の表記差、状態不明は要確認に残しました。刊写区分、巻冊数、版年、書写年に相違のある組は条件相違です。isdummy が 1 などの非ゼロまたは文庫 status が 0 の行は対象外です。複数BIDがある所在は、比較可能な候補を優先して1件に集計します。</p>
+<p>著作著者は work_auth_t・auth_t・alias_t、記載著者は kchosha_t によります。著者の「一致」は目録の著者が全員見つかったことを表し、DBには追加の著者がいる場合があります。書写年と刊年は shosha_t・shuppan_t・bpublish_t の和暦を比較します。初刊年は参考情報で、成立年・序年は個々の資料の刊写年として扱いません。原本再確認による補正は照合結果だけに反映しました。</p>
+</details>
+<div class="filters">
+<input type="search" aria-label="絞り込み" placeholder="書名・所蔵先・著者・WID・BID で絞り込み">
+<select aria-label="判定"></select><button id="reset">解除</button>
+</div>
+<div class="meta"><b id="count" role="status"></b><a id="csv" download>全件のCSV</a></div>
+<section></section>
+<button id="more">続きを表示</button>
+<footer>『国書総目録』補訂版　岩波書店発行・国文学研究資料館提供。原本PDFの文字を抽出・編集して照合。
+<a href="https://kokusho.nijl.ac.jp/page/kokusho.html">出典</a> ／ <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja">CC BY-SA 4.0</a>　照合先は国書DB</footer>
+</main>
+<script type="application/json" id="source">@DATA@</script>
+<script>
+const data=JSON.parse(document.getElementById('source').textContent)
+const $=s=>document.querySelector(s)
+const info={
+ 比較:['同じ著作で所蔵先に対応の可能性がある組です。所蔵記載とBIDの組み合わせごとに1行です。','candidates.csv','組'],
+ 所在:['所蔵IDごとに1行です。該当するBIDが見つからなかった記載も含みます。','holdings.csv','件'],
+ 著作:['抽出項目ごとに著作著者を照合しました。参照先を共有する別名項目を含みます。','works.csv','項目']
+}
+let view,field,rows,n
+const fold=s=>String(s).normalize('NFKC').toLowerCase().replace(/[\s/]/g,'')
+function add(parent,name,text,cls=''){
+ const el=document.createElement(name)
+ el.textContent=text??''
+ el.className=cls
+ parent.append(el)
+ return el
+}
+function render(r){
+ const a=add($('section'),'article','')
+ const top=add(a,'div','','meta')
+ const head=add(top,'div','')
+ const label=r[field]
+ add(head,'span',label,'label '+(['有力候補','一致'].includes(label)?'good':['条件相違','表記要確認'].includes(label)?'warn':''))
+ add(head,'h2',r.目録見出し)
+ add(top,'small','第'+r.巻+'巻　PDF '+r.PDFページ+'　項目 '+r.項目ID+(r.所蔵ID?'　所蔵 '+r.所蔵ID:''))
+ if(view==='比較'){
+  add(a,'p',r.目録所在+'　→　'+r.所蔵機関+' ／ '+r.コレクション)
+  add(a,'div','書名 '+r.書名判定+'　刊写 '+r.刊写判定+'　巻冊 '+r.巻冊判定+'　年 '+r.年判定+'　記載著者 '+r.記載著者判定,'sub')
+  if(r.留意点)add(a,'p',r.留意点)
+ }else if(view==='所在'){
+  add(a,'p',r.目録所在+'　'+r.目録刊写+'　'+r.目録年+'　'+(r.比較BID?'BID '+r.比較BID:'比較BIDなし'))
+ }else{
+  add(a,'p','目録著者 '+(r.目録著者||'—')+'　／　著作著者 '+(r.著作著者||'—')+'　同一WIDのBID '+r.同一WIDのBID数+'件')
+ }
+ const nav=add(a,'div','','links')
+ for(const [key,url] of [['WID','著作URL'],['BID','書誌URL']]){
+  if(!r[url])continue
+  const link=add(nav,'a',key+' '+r[key]+' ↗')
+  link.href=r[url];link.target='_blank';link.rel='noopener noreferrer'
+ }
+ const d=add(a,'details','')
+ add(d,'summary','目録本文と照合根拠')
+ const dl=add(d,'dl','')
+ for(const [key,val] of Object.entries(r)){
+  if(key.endsWith('URL')||key===field||val===''||val==null)continue
+  add(dl,'dt',key)
+  add(dl,'dd',val)
+ }
+}
+function more(){
+ const end=Math.min(n+30,rows.length)
+ for(;n<end;n++)render(rows[n])
+ $('#more').hidden=n>=rows.length
+}
+function filter(){
+ const query=fold($('input').value), choice=$('select').value
+ rows=data[view].filter(r=>(!choice||r[field]===choice)&&(!query||Object.values(r).some(x=>x!=null&&fold(x).includes(query))))
+ $('#count').textContent=rows.length+' / '+data[view].length+' '+info[view][2]
+ $('section').replaceChildren()
+ if(!rows.length)add($('section'),'p','該当なし。絞り込み条件を変更してください。')
+ n=0;more()
+}
+function change(to){
+ view=to
+ field=view==='著作'?'著者判定':'判定'
+ for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===to)
+ $('#guide').textContent=info[view][0]
+ $('#csv').href=info[view][1]
+ const counts=new Map()
+ for(const r of data[view])counts.set(r[field],(counts.get(r[field])||0)+1)
+ $('select').replaceChildren(new Option('すべての判定',''))
+ for(const [s,count] of counts)$('select').add(new Option(s+'（'+count+'）',s))
+ filter()
+}
+for(const btn of document.querySelectorAll('[data-view]'))btn.onclick=()=>change(btn.dataset.view)
+$('input').oninput=filter
+$('select').onchange=filter
+$('#reset').onclick=()=>{$('input').value='';$('select').value='';filter()}
+$('#more').onclick=more
+change('比較')
+</script>
+</html>
