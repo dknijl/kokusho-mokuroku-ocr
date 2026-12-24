@@ -41,10 +41,6 @@ psql -d kokusho_ocr -c '
 
 `import-pg.py` は [ocr/schema.sql](ocr/schema.sql) で新規の `kokusho` スキーマを作り、SQLite から巻・ページ・認識条件・ページ別 OCR 結果・認識行を `COPY` で転送する。元の処理結果は PDF と OCR が各 **7,796 ページ**、認識行が **2,141,435 行**。
 
-## 国書データベースとの照合を行う場合
-
-`make links` と `make full` には、画像確認済みの著作・所蔵データを含む DB（`DATABASE_URL`）と、`work_t` などを含む国書 DB（`WORK_DATABASE_URL`）が別途必要。各変数には `psql` の接続文字列または DB 名を指定する。接続先や認証情報は環境変数か PostgreSQL の接続設定に置く。
-
 ## ライセンス
 
 ### プログラム
